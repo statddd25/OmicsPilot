@@ -1,3 +1,86 @@
+# Deploy OmicsPilot 1.0
+
+[English](#docker) · [简体中文](#zh) · [README](README.md) · [Methods](METHODS.md)
+
+## Docker
+
+Install Docker with Compose. From the repository root, start the Python image and open [localhost:8501](http://localhost:8501). Set `OMICS_PORT` in a local `.env` file to change the host port. Compose binds to localhost.
+
+~~~bash
+docker compose config
+docker compose up --build -d
+docker compose ps
+docker compose logs -f
+~~~
+
+Press Ctrl+C to stop following logs. Download results before stopping the service with `docker compose down`.
+
+## Python
+
+Use Python 3.12 in a virtual environment. On macOS or Linux run the following commands.
+
+~~~bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+python -m streamlit run app.py --server.address 127.0.0.1
+~~~
+
+On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\Scripts\python.exe` in place of `python` for the last three commands. Open **环境与帮助** to inspect package versions. Optional tools may appear as missing.
+
+## R setup
+
+For Docker, put the following settings in `.env` and rebuild. Leave GEO access disabled unless the server may contact NCBI.
+
+~~~ini
+OMICS_TARGET=full
+OMICS_ENABLE_GEO=0
+OMICS_DEMO_ONLY=0
+~~~
+
+~~~bash
+docker compose up -d --build
+docker compose exec omicspilot Rscript --vanilla engine/specialist.R check
+docker compose exec omicspilot Rscript --vanilla engine/install.R check
+~~~
+
+The full build downloads packages from Debian, CRAN and Bioconductor. Compilation may take hours. If it fails, review the first compiler error and check system libraries and R compatibility. Use `OMICS_TARGET=python` to restore the Python build.
+
+For an existing local [R installation](https://cran.r-project.org/), make sure Rscript is on PATH. Windows source builds may require Rtools. Install only the groups you need.
+
+~~~bash
+Rscript --vanilla engine/install.R limma geo opls gsea immune ora
+Rscript --vanilla engine/specialist.R check
+~~~
+
+Restart the local app after installation. Select limma separately from the enrichment engine. To enable GEOquery, set the environment variable `OMICS_ENABLE_GEO=1` before launch. Supply one GSE accession and review each platform separately.
+
+## GitHub and Streamlit Community Cloud
+
+1. Fork the repository or push the source to an empty GitHub repository. Review staged files and exclude credentials, datasets and output archives. Keep the workflow and Streamlit configuration directories.
+2. In [Community Cloud](https://share.streamlit.io/), select the repository, branch `main`, entry point `app.py` and Python 3.12. The hosted app uses [requirements.txt](requirements.txt) and [packages.txt](packages.txt). The full Docker image has additional R dependencies.
+3. In Streamlit Secrets set `OMICS_DEMO_ONLY = "1"` for synthetic data only or `OMICS_DEMO_ONLY = "0"` for uploads. An environment value of 1 overrides the upload setting. Check the live data-source selector after deployment.
+
+This app has no built-in account management, audit trail or per-user quotas. Limit access, concurrency and request rates at the hosting layer. Keep restricted data on controlled infrastructure. Uploads reach the server and the exported ZIP includes inputs and logs.
+
+## Verification and recovery
+
+Run the synthetic example and inspect the report for completed steps. Repeating the same analysis in the current session reuses verified checkpoints. For a trusted extracted project with the original directory structure, run the following from its parent repository, adjusting the path as needed.
+
+~~~bash
+python engine/workflow.py resume work/plan.json --out work/checkpoints --offline
+python -m unittest discover -s tests -v
+~~~
+
+The CLI resumes engine steps with existing inputs. Use the web app to change thresholds or regenerate reports. The web app cannot import a project ZIP across sessions. Keep the exported project private.
+
+---
+
+<a id="zh"></a>
+
+[返回英文](#docker) · [项目首页](README.md#zh)
+
 # OmicsPilot V1.0 部署与开源教程
 
 适用对象为首次部署的研究人员和维护者。解压源码，进入包含 app.py、compose.yaml 的 OmicsPilot 目录。已具有 Git、Python 或 Docker 的用户可直接选对应路线。首次安装需要联网。建议先用自带示例验证，再接入研究数据。
@@ -87,7 +170,7 @@ docker compose exec omicspilot Rscript --vanilla engine/install.R check
 
 ```bash
 Rscript --version
-Rscript --vanilla engine/install.R geo opls gsea immune ora
+Rscript --vanilla engine/install.R limma geo opls gsea immune ora
 Rscript --vanilla engine/specialist.R check
 ```
 
