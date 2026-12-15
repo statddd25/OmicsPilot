@@ -1,20 +1,73 @@
 # OmicsPilot 1.0
 
-[在线分析](https://omicspilot.streamlit.app) · [Open app](https://omicspilot.streamlit.app)
+**[Open the app](https://omicspilot.streamlit.app) · [简体中文](#zh) · [Deployment](DEPLOY.md) · [Methods](METHODS.md) · [License](LICENSE) · [Citation](CITATION.cff)**
 
-**中文科研工作台 · Streamlit / Python / R / Docker**
+OmicsPilot is a Streamlit workbench for comparing two independent groups using transcriptomics, metabolomics, or both. It connects differential genes and metabolites through a curated evidence table. The two assays can come from separate cohorts. The web interface and generated reports are in Chinese.
 
-[中文安装与发布教程](DEPLOY.md) · [分析方法与输入](METHODS.md) · [License](LICENSE) · [Citation](CITATION.cff)
+## Try the synthetic study
+
+Open the app, keep **模拟研究** (synthetic study) selected and click **运行分析** (run analysis). The example includes 80 participants, 200 genes and 40 metabolites. With the default Python settings, expect 20 selected genes, 9 selected metabolites and 20 genes supported by the evidence table. The example contains simulated signals for testing.
+
+To run locally with Docker Compose, use the following commands and open [localhost:8501](http://localhost:8501).
+
+~~~bash
+git clone https://github.com/statddd25/OmicsPilot.git
+cd OmicsPilot
+docker compose up --build
+~~~
+
+Compose defaults to Python. See [R setup](DEPLOY.md#r-setup) for the full image and [local installation](DEPLOY.md#python) for Python 3.12.
+
+## Analyze your data
+
+1. Choose **上传数据** (upload data), download the templates and confirm permission to process the data on this server.
+2. Supply a sample sheet and at least one feature matrix. Use UTF-8 CSV, TSV or tab-delimited TXT, up to 20 MiB per file. Add a second sample sheet for a separate metabolomics cohort, an evidence table for integration or a GMT file for enrichment.
+3. Expand **模型、富集与评分选项** (model, enrichment and scoring options). Select **limma** for continuous data or choose **r** for enrichment and scoring. The report lists the methods actually used.
+4. Open **报告下载** (downloads) to save the project ZIP. It contains inputs and logs. Use **清空当前会话** (clear session) when finished.
+
+> Uploads reach the application server. Use only authorized, de-identified data suitable for the hosting environment. Keep sensitive studies on controlled infrastructure.
+
+## What you can run
+
+| Task | Methods and outputs |
+| --- | --- |
+| Quality control | Missingness and batch checks, PCA, heatmaps |
+| Differential analysis | Linear models or limma for continuous data, PyDESeq2 for raw RNA counts, interactive volcano plots |
+| Integration | Gene–metabolite links with sources, ORA, ranked GSEA and ssGSEA |
+| Prediction | Separate logistic models per assay, nested cross-validation, ROC, calibration and linear SHAP |
+| Public data | Database links and optional single-accession downloads via GEOquery |
+| Reproducibility | Markdown report, TSV tables, plots, settings, logs and checkpoints |
+
+The hosted R environment supports limma and GSVA. When fgsea or clusterProfiler is unavailable, explicit R mode uses weighted permutation GSEA or a hypergeometric test, respectively. OPLS-DA requires a separate ropls installation. See [method details](METHODS.md).
+
+For exploratory research only. The app accepts processed tables and RNA count matrices. It does not process raw spectra, retrieve evidence automatically or provide multi-user authentication.
+
+## Development
+
+Run `python -m unittest discover -s tests -v`. The [CI workflow](.github/workflows/ci.yml) checks Python, Docker Compose and R syntax. The full image build is manual. Report issues with synthetic examples only. The source uses the MIT license. External data and dependencies retain their own licenses.
+
+- [app.py](app.py) provides the Streamlit interface.
+- [pipeline.py](pipeline.py) and [visuals.py](visuals.py) coordinate analysis, export and plotting.
+- [engine](engine/) contains the Python and R programs and checkpoint runner.
+- [examples](examples/) and [tests](tests/) contain synthetic data and integration tests.
+
+---
+
+<a id="zh"></a>
+
+## 中文说明
+
+[在线分析](https://omicspilot.streamlit.app) · [部署教程](DEPLOY.md#zh) · [分析方法与输入](METHODS.md#zh) · [返回英文](#omicspilot-10)
 
 OmicsPilot 将 GEO 与代谢组联合分析脚本整合为可本地运行的中文网页。支持独立双组研究，使用本地数据与 GMT 基因集。内置完全模拟的 80 人示例。无需 ChatGPT 账号或模型密钥。
 
-## 上传与 R 分析
+### 上传与 R 分析
 
 在联合分析中选择「上传数据」，下载模板并确认授权。每个文件上限 20 MiB。提供 UTF-8 样本表及至少一个矩阵（CSV、TSV 或制表符 TXT）。可另传独立样本表、证据表和 GMT。公开服务器仅适合获准公开处理的脱敏数据。结果包包含输入，下载后请清空会话。
 
 展开「模型、富集与评分选项」，选择 limma 或将富集与评分引擎设为 r。已安装的 R 包显示在设置区。具体方法见报告。
 
-## 先跑一次
+### 先跑一次
 
 在项目根目录执行：
 
@@ -34,7 +87,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-## 网页功能
+### 网页功能
 
 | 区域 | 功能 |
 |---|---|
@@ -46,18 +99,10 @@ python -m streamlit run app.py --server.address 127.0.0.1
 | R 扩展 | 可选 ropls、fgsea、GSVA、clusterProfiler |
 | 报告下载 | 中文 Markdown、TSV、引擎 PDF、计划、运行记录和检查点 ZIP |
 
-仅用于探索研究。默认参数在内置模拟数据上得到 20 个基因、9 个代谢物、20 个交集基因。人为设置信号便于检查软件行为，不能外推到真实疾病。无原始谱图处理、自动靶点证据检索、自然语言代理、列线图、linkET 或多用户认证。请仅在本地或受控网络使用上传功能。
+仅用于探索研究。默认参数在内置模拟数据上得到 20 个基因、9 个代谢物、20 个交集基因。人为设置信号便于检查软件行为，不能外推到真实疾病。无原始谱图处理、自动靶点证据检索、自然语言代理、列线图、linkET 或多用户认证。敏感研究请在受控环境中运行。
 
-## English quick start
+### 开发与测试
 
-Run `docker compose up --build`, open http://localhost:8501 and click the primary button to run the synthetic cohort. This Chinese-language Streamlit app processes log2 matrices or raw RNA counts, tests group differences, joins curated evidence, performs local GMT enrichment and estimates internal prediction performance. Python is the default target. Build with `docker build --target full -t omicspilot-full .` for R extensions. Use `OMICS_DEMO_ONLY=1` for a public demo. Never upload sensitive records to a public instance.
+执行 `python -m unittest discover -s tests -v` 运行测试。[自动化检查](.github/workflows/ci.yml) 覆盖 Python、Docker Compose 和 R 语法。完整镜像需手动触发构建。提交问题时请仅使用合成数据。源码采用 MIT 许可，依赖和外部数据遵循各自许可。
 
-## Development
-
-Run `python -m unittest discover -s tests -v`. The workflow in .github/workflows/ci.yml tests the Python UI, Docker Compose and R parsing. Trigger it manually to build the full R image. Source files are MIT licensed. Dependencies and external data retain their own licenses. Please report reproducible issues with synthetic inputs only.
-
-- app.py — Streamlit interface
-- pipeline.py / visuals.py — input validation, orchestration, charts and export
-- engine/ — Python/R programs and checkpoint runner
-- examples/ — synthetic fixtures and deterministic generator
-- tests/ — pipeline and Streamlit integration tests
+网页入口为 [app.py](app.py)，分析调度与绘图见 [pipeline.py](pipeline.py) 和 [visuals.py](visuals.py)。[engine](engine/) 包含 Python、R 脚本和断点续跑程序。[examples](examples/) 与 [tests](tests/) 提供模拟数据及集成测试。
