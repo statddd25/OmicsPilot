@@ -1,0 +1,12 @@
+services:
+  omicspilot:
+    build:
+      context: .
+      target: ${OMICS_TARGET:-python}
+    ports:
+      - "127.0.0.1:${OMICS_PORT:-8501}:8501"
+    environment:
+      OMICS_DEMO_ONLY: "${OMICS_DEMO_ONLY:-0}"
+      OMICS_ENABLE_GEO: "${OMICS_ENABLE_GEO:-0}"
+    init: true
+    restart: unless-stopped

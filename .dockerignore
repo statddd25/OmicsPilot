@@ -1,0 +1,15 @@
+*
+!app.py
+!pipeline.py
+!visuals.py
+!requirements.txt
+!engine/
+!engine/*.py
+!engine/*.R
+!examples/
+!examples/*.tsv
+!examples/*.gmt
+!.streamlit/
+!.streamlit/config.toml
+**/__pycache__
+**/*.pyc

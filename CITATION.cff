@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "Please cite this software and the methods and data sources used in your analysis."
+title: "OmicsPilot: a local-first transcriptomics and metabolomics workbench"
+version: "1.0.0"
+type: software
+license: MIT
+authors:
+  - name: "OmicsPilot contributors"

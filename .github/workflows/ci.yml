@@ -1,0 +1,38 @@
+name: Python, R and container checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - run: python -m unittest discover -s tests -v
+      - run: docker compose config --quiet
+      - run: docker compose up -d --build --wait
+      - run: curl --fail http://localhost:8501/_stcore/health
+      - if: always()
+        run: docker compose down
+  r-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+      - run: Rscript -e 'for (f in list.files("engine", pattern="[.]R$",full.names=TRUE)) parse(file=f)'
+      - run: Rscript --vanilla engine/install.R check
+  full:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target full -t omicspilot-full .
+      - run: docker run --rm omicspilot-full Rscript --vanilla engine/specialist.R check
+      - run: docker run --rm -w /tmp omicspilot-full Rscript --vanilla /app/engine/specialist.R immune /app/examples/G.tsv /app/examples/sets.gmt

@@ -1,0 +1,17 @@
+.venv/
+.geo-env/
+.env*
+*.py[cod]
+__pycache__/
+.streamlit/secrets.toml
+data/
+uploads/
+outputs/
+checkpoints/
+geo-run/
+*.zip
+*.log
+.Rhistory
+.RData
+.DS_Store
+.ruff_cache/
