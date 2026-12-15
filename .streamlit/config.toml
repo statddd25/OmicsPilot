@@ -1,9 +1,11 @@
 [theme]
-primaryColor = "#007F76"
+primaryColor = "#284E72"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F1F6F7"
-textColor = "#132F42"
+secondaryBackgroundColor = "#F5F6F8"
+textColor = "#1D2938"
 font = "sans serif"
+baseRadius = "0.3rem"
+showWidgetBorder = true
 
 [server]
 maxUploadSize = 20

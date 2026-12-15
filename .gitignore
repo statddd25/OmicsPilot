@@ -15,3 +15,4 @@ geo-run/
 .RData
 .DS_Store
 .ruff_cache/
+omics-*/

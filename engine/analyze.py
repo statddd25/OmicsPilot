@@ -14,8 +14,25 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import make_pipeline
 from sklearn.model_selection import StratifiedKFold, GridSearchCV
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import roc_auc_score, RocCurveDisplay, ConfusionMatrixDisplay, brier_score_loss
+from sklearn.metrics import (
+    roc_auc_score,
+    RocCurveDisplay,
+    ConfusionMatrixDisplay,
+    brier_score_loss,
+)
 
+plt.rcParams.update(
+    {
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "axes.edgecolor": "#657382",
+        "axes.labelcolor": "#24374a",
+        "axes.prop_cycle": plt.cycler(color=["#41698b", "#a74846"]),
+        "pdf.fonttype": 42,
+        "legend.frameon": False,
+        "font.size": 10,
+    }
+)
 matrix, meta, dest = sys.argv[1:4]
 
 
@@ -94,23 +111,28 @@ for name, a in [("before", z), ("adjusted", z - B @ beta[2:])]:
     scores = pc.fit_transform(StandardScaler().fit_transform(a))
     save(pd.DataFrame(scores, index=x.index, columns=["PC1", "PC2"]), "scores_" + name)
     save(
-        pd.DataFrame(pc.components_.T, index=z.columns, columns=["PC1", "PC2"]), "loadings_" + name
+        pd.DataFrame(pc.components_.T, index=z.columns, columns=["PC1", "PC2"]),
+        "loadings_" + name,
     )
     for g in [0, 1]:
-        plt.scatter(*scores[y == g].T, label=str(g))
+        plt.scatter(
+            *scores[y == g].T, label=["Control", "Case"][g], marker=["o", "D"][g], s=24, alpha=0.85
+        )
     v = pc.explained_variance_ratio_
+    (out / f"variance_{name}.json").write_text(json.dumps(v.tolist()))
     plt.xlabel(f"PC1 {v[0]:.1%}")
     plt.ylabel(f"PC2 {v[1]:.1%}")
     plt.legend()
     plot("PCA_" + name)
 plt.scatter(
     r.log2FC,
-    -np.log10(r.p.clip(lower=1e-300)),
-    c=np.where(r.FDR < 0.05, "tomato", "slategray"),
+    -np.log10(r.FDR.clip(lower=1e-300)),
+    c=np.where(r.FDR < 0.05, np.where(r.log2FC > 0, "#a74846", "#41698b"), "#bdc3c9"),
     s=9,
 )
 plt.xlabel("log2 fold change")
-plt.ylabel("-log10 p")
+plt.axhline(-np.log10(0.05), ls="--", color="#747e87", lw=0.8)
+plt.ylabel("-log10 FDR")
 plot("volcano")
 for i, key in enumerate(r[r.FDR < 0.05].index[:5]):
     a = z[key].values
@@ -168,7 +190,12 @@ plot("confusion")
             threshold=0.5,
             params=params,
             seed=42,
-            versions=[np.__version__, pd.__version__, scipy.__version__, sklearn.__version__],
+            versions=[
+                np.__version__,
+                pd.__version__,
+                scipy.__version__,
+                sklearn.__version__,
+            ],
         ),
         indent=2,
     )

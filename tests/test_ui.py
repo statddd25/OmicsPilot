@@ -21,7 +21,10 @@ class WebTest(unittest.TestCase):
 
     def test_public_demo(self):
         from unittest.mock import patch
+
         with patch.dict("os.environ", {"OMICS_DEMO_ONLY": "1"}):
             app = AppTest.from_file(str(Path("app.py").resolve())).run(timeout=30)
             self.assertFalse(app.exception)
-            self.assertEqual(next(r for r in app.radio if r.label == "数据来源").options, ["模拟研究"])
+            self.assertFalse(app.get("file_uploader"))
+            self.assertFalse(any("上传数据" in r.options for r in app.radio))
+            self.assertEqual(len(app.get("vega_lite_chart")), 2)

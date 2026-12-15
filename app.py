@@ -18,21 +18,44 @@ import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 from sklearn.metrics import roc_curve
 from sklearn.calibration import calibration_curve
-from pipeline import BASE, EX, RUNNER, archive, defaults, example, execute, read, normalize
-from visuals import heatmap, pca, volcano
+from pipeline import (
+    BASE,
+    EX,
+    RUNNER,
+    archive,
+    defaults,
+    example,
+    execute,
+    read,
+    normalize,
+)
+from visuals import heatmap, pca, volcano, preview, paper
 
-st.set_page_config(page_title="OmicsPilot · 多组学工作台", page_icon="🧬", layout="wide")
+st.set_page_config(page_title="OmicsPilot · 多组学工作台", layout="wide")
 st.markdown(
     """<style>
-.block-container{max-width:1420px;padding-top:2.2rem}
-[data-testid="stMetric"]{background:#f4f8f8;border:1px solid #deeaeb;border-radius:13px;padding:14px 20px}
-[data-testid="stMetricValue"]{font-weight:650;color:#103848}
-.brand{font:700 26px system-ui;color:#133646;letter-spacing:-1px;margin-bottom:4px}
-.brand b{color:#008276}
-.kicker{font:650 11px system-ui;letter-spacing:2px;color:#0d8077;margin:5px 0 10px}
-.hero{padding:26px 30px;background:linear-gradient(117deg,#102f43 25%,#08585c 100%);border-radius:17px;color:#fff;margin:8px 0 22px}
-.hero strong{font-size:29px;line-height:1.5;letter-spacing:.4px}.hero p{color:#d8eeee;margin:9px 0 0;font-size:15px}
-.hero small{letter-spacing:2.6px;color:#7eddd0;font-weight:700}
+
+.block-container{max-width:1250px;padding-top:4.3rem;padding-bottom:5rem}
+[data-testid=stSidebar]{border-right:1px solid #e1e4e8}
+[data-testid=stSidebar] [role=radiogroup]{gap:3px}
+[data-testid=stSidebar] [role=radiogroup] label{padding:8px 12px;border-left:3px solid transparent;width:100%;margin:0}
+[data-testid=stSidebar] [role=radiogroup] label>div:first-child{display:none}
+[data-testid=stSidebar] [role=radiogroup] label:has(input:checked){background:#e5ebf1;border-color:#315679;color:#213d58;font-weight:600}
+[data-testid=stMetric]{border-top:1px solid #cbd2d9;padding:12px 0 7px;font-variant-numeric:tabular-nums}
+[data-testid=stMetricValue]{font:normal 34px Georgia,serif;color:#1c3045}
+.brand{font:600 29px Georgia,serif;letter-spacing:-1px;color:#182f44;border-top:3px solid #243d56;padding:13px 0 20px}
+.brand small{font:400 12px Arial;color:#66717c;letter-spacing:0;margin-left:9px}
+.mast{font-size:27px;line-height:1.5;font-weight:600;letter-spacing:.02em;border-bottom:2px solid #293e51;padding-bottom:14px}
+.cohort{display:flex;align-items:baseline;gap:22px;flex-wrap:wrap;font-size:14px;color:#48586a;padding:3px 0}
+.cohort b{color:#1e3447;font-weight:600}
+.cohort span{font-variant-numeric:tabular-nums}
+.section{font-weight:600;font-size:17px;padding:10px 0 2px}
+.fig{color:#172d43;font-size:15px;font-weight:600;padding-top:8px}
+.fig b{font:700 17px Georgia,serif;margin-right:10px;color:#466681}
+[data-testid=stMain] [data-baseweb=select]>div,[data-testid=stMain] [data-testid=stNumberInputContainer]{background:white;border:1px solid #cbd2db}
+[data-testid=stMain] [data-testid=stBaseButton-primary]{padding:8px 25px}
+[data-testid=stMain] h3{font-size:20px}
+@media(max-width:650px){.mast{font-size:22px}.cohort{gap:9px 14px}}
 </style>""",
     unsafe_allow_html=True,
 )
@@ -47,19 +70,22 @@ except StreamlitSecretNotFoundError:
 r_available = bool(shutil.which("Rscript"))
 with st.sidebar:
     st.markdown(
-        '<div class="brand">Omics<b>Pilot</b></div><div class="kicker">RESEARCH WORKSPACE · 1.0</div>',
+        '<div class="brand">OmicsPilot<small>v1.0</small></div>',
         unsafe_allow_html=True,
     )
     page = st.radio("工作区", ["联合分析", "公共数据", "环境与帮助"], label_visibility="collapsed")
     st.divider()
-    st.caption("运行环境")
-    st.write("● Python   ·   " + ("R 已检测到" if r_available else "无 Rscript"))
+    st.caption("计算环境")
+    st.write("Python 与 R" if r_available else "Python")
     st.caption("演示模式 · 禁止上传" if demo_only else "仅限可信环境 · 研究用途")
     if st.button("清空当前会话", width="stretch"):
         st.session_state.temp.cleanup()
         st.session_state.clear()
         st.rerun()
-    st.caption("退出或刷新前请下载项目包。临时目录随会话回收。")
+    st.caption("刷新前请下载结果。")
+    st.markdown(
+        "[GitHub 源码](https://github.com/statddd25/OmicsPilot)　·　[分析方法](https://github.com/statddd25/OmicsPilot/blob/main/METHODS.md)"
+    )
 
 
 def zipfiles(files):
@@ -109,15 +135,25 @@ if page == "公共数据":
     st.caption("仅在本地启用联网下载并安装 R / GEOquery 后可用。各平台分别导出，需自行核定分组。")
     gse = st.text_input("GSE 编号", placeholder="GSE12345").strip().upper()
     if st.button(
-        "获取数据", disabled=demo_only or not r_available or os.getenv("OMICS_ENABLE_GEO") != "1"
+        "获取数据",
+        disabled=demo_only or not r_available or os.getenv("OMICS_ENABLE_GEO") != "1",
     ):
         if not re.fullmatch("GSE[0-9]{1,9}", gse):
             st.error("请输入有效的 GSE 编号")
         else:
-            with tempfile.TemporaryDirectory(dir=root) as directory, st.spinner("正在读取 GEO…"):
+            with (
+                tempfile.TemporaryDirectory(dir=root) as directory,
+                st.spinner("正在读取 GEO…"),
+            ):
                 try:
                     p = subprocess.run(
-                        ["Rscript", "--vanilla", str(BASE / "engine/specialist.R"), "geo", gse],
+                        [
+                            "Rscript",
+                            "--vanilla",
+                            str(BASE / "engine/specialist.R"),
+                            "geo",
+                            gse,
+                        ],
                         cwd=directory,
                         capture_output=True,
                         text=True,
@@ -133,19 +169,26 @@ if page == "公共数据":
     st.stop()
 
 st.markdown(
-    '<div class="hero"><small>OMICS PILOT &nbsp; / &nbsp; DISCOVERY</small><br><strong>转录组与代谢组联合分析</strong><p>从样本质控、组间差异到关联证据与通路评分，保留每一步分析记录。</p></div>',
+    '<div class="mast">转录组与代谢组联合分析</div>',
     unsafe_allow_html=True,
 )
 opt = defaults()
-source = st.radio(
-    "数据来源", ["模拟研究"] if demo_only else ["模拟研究", "上传数据"], horizontal=True
+source = (
+    "模拟研究"
+    if demo_only
+    else st.radio(
+        "数据来源",
+        ["模拟研究"] if demo_only else ["模拟研究", "上传数据"],
+        horizontal=True,
+    )
 )
 opt["demo"] = source == "模拟研究"
 blobs = {}
 if opt["demo"]:
     blobs = example()
-    st.info(
-        "模拟研究  ·  40 名对照与 40 名病例，200 个基因、40 个代谢物。所有名称和关联均为虚构，仅验证流程。"
+    st.markdown(
+        '<div class="cohort"><b>模拟队列</b><span>对照 40 人　病例 40 人</span><span>200 个基因</span><span>40 个代谢物</span></div>',
+        unsafe_allow_html=True,
     )
     with st.expander("查看示例数据与模板"):
         st.dataframe(read(EX / "G.tsv").iloc[:6, :8], hide_index=True)
@@ -165,7 +208,9 @@ else:
     }
     for i, (k, label) in enumerate(labels.items()):
         f = [left, right][i % 2].file_uploader(
-            label, type=["gmt"] if k == "sets" else ["tsv", "csv", "txt"], key="file_" + k
+            label,
+            type=["gmt"] if k == "sets" else ["tsv", "csv", "txt"],
+            key="file_" + k,
         )
         if f:
             try:
@@ -178,10 +223,13 @@ else:
     )
     st.download_button("下载输入模板", zipfiles(EX.glob("*.*")), "templates.zip")
 
+st.markdown('<div class="section">分析设置</div>', unsafe_allow_html=True)
 c1, c2, c3 = st.columns([2, 1, 1])
 opt["counts"] = (
     c1.selectbox(
-        "转录组数据尺度", ["已标准化 log2 表达", "原始整数计数"], disabled="G" not in blobs
+        "转录组数据尺度",
+        ["已标准化 log2 表达", "原始整数计数"],
+        disabled="G" not in blobs,
     )
     == "原始整数计数"
     and "G" in blobs
@@ -190,7 +238,7 @@ if opt["counts"] and opt["demo"]:
     blobs["G"] = (EX / "counts.tsv").read_bytes()
 opt["fdr"] = c2.selectbox("BH-FDR 小于", [0.01, 0.05, 0.1], index=1)
 opt["fc"] = c3.number_input("最低 |log2FC|", 0.0, 20.0, 0.0, 0.25)
-with st.expander("分析模块与参数", expanded=not opt["demo"]):
+with st.expander("模型、富集与评分选项", expanded=not opt["demo"]):
     left, right = st.columns(2)
     opt["raw"] = (
         left.checkbox("代谢物为正值丰度，执行 log2", disabled=opt["demo"] or "M" not in blobs)
@@ -219,7 +267,13 @@ for k, v in sorted(blobs.items()):
     fingerprint.update(k.encode() + hashlib.sha256(v).digest())
 key = fingerprint.hexdigest()
 folder = root / key
-if st.button("运行分析 / 继续上次任务", type="primary", width="stretch"):
+run, hint = st.columns([1, 3], vertical_alignment="center")
+hint.caption(
+    "重复运行时复用已完成的步骤。模拟数据仅用于演示。"
+    if opt["demo"]
+    else "重复运行时复用已完成的步骤。"
+)
+if run.button("运行分析", type="primary"):
     st.session_state.pop("result", None)
     try:
         with st.status("正在分析，首次运行可能需要几分钟", expanded=True) as status:
@@ -235,7 +289,29 @@ if st.button("运行分析 / 继续上次任务", type="primary", width="stretch
         st.error("无法完成本次分析。" + str(e)[:700])
         st.stop()
 if "result" not in st.session_state or st.session_state.result[0] != key:
-    st.caption("当前设置尚未运行。更改输入或参数后请重新分析。")
+    if opt["demo"]:
+        st.markdown(
+            '<div class="section" style="border-top:1px solid #cfd6dc;margin-top:10px;padding-top:20px">样本分布</div>',
+            unsafe_allow_html=True,
+        )
+        groups = read(EX / "samples.tsv").set_index("sample_id").group
+        for area, code, desc, unit in zip(
+            st.columns(2, gap="large"),
+            ["G", "M"],
+            ["基因表达", "代谢物丰度"],
+            ["原始计数" if opt["counts"] else "log₂ 表达量", "log₂ 相对丰度"],
+        ):
+            values = read(io.BytesIO(blobs[code])).iloc[0]
+            area.markdown(
+                f'<div class="fig">{desc}　{values.iloc[0]}</div>',
+                unsafe_allow_html=True,
+            )
+            area.altair_chart(preview(values.iloc[1:], groups, unit), theme=None, width="stretch")
+        st.caption(
+            "各取矩阵首项展示原始输入。每个点代表一名受试者，箱体为四分位区间，竖线为中位数。"
+        )
+    else:
+        st.caption("参数更改后请重新运行。")
     st.stop()
 summary, art, tables, notes = st.session_state.result[1]
 if any("未完成" in n for n in notes):
@@ -263,27 +339,34 @@ with tabs[0]:
     d = art[k]
     a = tables[k]
     l, r = st.columns(2)
-    l.markdown("**火山图**")
+    l.markdown('<div class="fig"><b>A</b>差异火山图</div>', unsafe_allow_html=True)
+    if (d / "scores_before.tsv").exists():
+        r.markdown('<div class="fig"><b>B</b>主成分分析</div>', unsafe_allow_html=True)
+        adjusted = st.session_state.get("pca" + k, False)
     if not a.empty:
-        l.altair_chart(volcano(a), width="stretch")
+        l.altair_chart(volcano(a, opt["fdr"], opt["fc"]), theme=None, width="stretch")
     if len(a) > 4500:
         l.caption("图中显示 FDR 最小的 4500 项。表中包含全部有效检验。")
     if (d / "scores_before.tsv").exists():
-        adjusted = r.checkbox("展示批次调整后 PCA", value=False, key="pca" + k)
         x = read(d / ("scores_adjusted.tsv" if adjusted else "scores_before.tsv"))
         x.columns = ["sample_id", "PC1", "PC2"]
         meta = read(folder / summary[k]["meta"])
         x = x.merge(meta[["sample_id", "group"]], on="sample_id")
         x["group"] = x.group.map({"0": "对照", "1": "病例"})
         x[["PC1", "PC2"]] = x[["PC1", "PC2"]].astype(float)
-        r.altair_chart(pca(x.iloc[:4500]), width="stretch")
+        vf = d / ("variance_adjusted.json" if adjusted else "variance_before.json")
+        variance = json.loads(vf.read_text()) if vf.exists() else None
+        r.altair_chart(pca(x.iloc[:4500], variance), theme=None, width="stretch")
+        l.caption(f"虚线标记 FDR = {opt['fdr']} 的筛选阈值。")
+        if "batch" in meta:
+            r.checkbox("校正批次效应", key="pca" + k)
         if not a.empty:
-            st.markdown("**前 15 项特征 · 行标准化热图**")
+            st.markdown('<div class="fig"><b>C</b>差异特征热图</div>', unsafe_allow_html=True)
             z = read(d / "imputed.tsv")
             z = z.set_index(z.columns[0]).loc[
                 a.id.head(15), meta.sort_values("group").sample_id.head(300)
             ]
-            st.altair_chart(heatmap(z), width="stretch")
+            st.altair_chart(heatmap(z), theme=None, width="stretch")
             st.caption("按 FDR 排序，展示最多 300 个样本。仅用于探索。")
     else:
         r.info("原始计数采用 PyDESeq2。完整结果包含未通过独立过滤的条目，见项目包 counts.tsv。")
@@ -318,7 +401,9 @@ with tabs[2]:
                 st.caption("相对分数不能作为细胞比例。实际含义取决于 GMT。")
                 if len(t):
                     st.altair_chart(
-                        heatmap(t.set_index(t.columns[0]).iloc[:15, :300]), width="stretch"
+                        heatmap(t.set_index(t.columns[0]).iloc[:15, :300]),
+                        theme=None,
+                        width="stretch",
                     )
             st.download_button("下载 " + label, (art[k] / file).read_bytes(), file)
 with tabs[3]:
@@ -344,7 +429,7 @@ with tabs[3]:
             df = pd.DataFrame({"x": xv, "y": yv, "i": range(len(xv))})
             line = (
                 alt.Chart(df)
-                .mark_line(point=True, color="#008276")
+                .mark_line(point=True, color="#41698b")
                 .encode(
                     x=alt.X("x:Q", title=xlabel, scale=alt.Scale(domain=[0, 1])),
                     y=alt.Y("y:Q", title=ylabel, scale=alt.Scale(domain=[0, 1])),
@@ -356,7 +441,9 @@ with tabs[3]:
                 .mark_line(color="#A3B5B8", strokeDash=[5, 4])
                 .encode(x="x:Q", y="y:Q")
             )
-            col.altair_chart((ref + line).properties(height=220), width="stretch")
+            col.altair_chart(
+                paper((ref + line).properties(height=220)), theme=None, width="stretch"
+            )
         st.dataframe(
             pd.crosstab(y.rename("真实"), (score >= 0.5).astype(int).rename("预测")).reindex(
                 index=[0, 1], columns=[0, 1], fill_value=0
@@ -366,11 +453,14 @@ with tabs[3]:
             "外 5 内 3 折，固定阈值 0.5。折内填补与缩放，使用全部输入特征，不校正模型批次。仅内部验证。"
         )
         phi = read(d / "linear_shap_logit.tsv").iloc[:, 1:].astype(float).abs().mean().nlargest(10)
-        st.bar_chart(phi.rename("平均绝对贡献 · log odds"), horizontal=True, color="#087F77")
+        st.bar_chart(phi.rename("平均绝对贡献 · log odds"), horizontal=True, color="#41698b")
 with tabs[4]:
     st.markdown((folder / "report.md").read_text(encoding="utf8"))
     st.download_button("下载 Markdown 报告", (folder / "report.md").read_bytes(), "report.md")
     st.download_button(
-        "下载完整项目 ZIP", archive(folder, art), "OmicsPilot-project.zip", type="primary"
+        "下载完整项目 ZIP",
+        archive(folder, art),
+        "OmicsPilot-project.zip",
+        type="primary",
     )
     st.caption("包含原始输入、日志、统计表、图形、运行计划和检查点。仅在受信任的环境中保存或恢复。")

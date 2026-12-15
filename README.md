@@ -1,5 +1,7 @@
 # OmicsPilot 1.0
 
+[在线演示](https://omicspilot.streamlit.app) · [Live demo](https://omicspilot.streamlit.app)
+
 **中文科研工作台 · Streamlit / Python / R / Docker**
 
 [中文安装与发布教程](DEPLOY.md) · [分析方法与输入](METHODS.md) · [License](LICENSE) · [Citation](CITATION.cff)
@@ -14,7 +16,7 @@ OmicsPilot 将 GEO 与代谢组联合分析脚本整合为可本地运行的中�
 docker compose up --build
 ```
 
-访问 [http://localhost:8501](http://localhost:8501)，保持“模拟研究”与默认设置，点击“运行分析 / 继续上次任务”。默认构建 Python 版。若需要 R，见 [完整镜像](DEPLOY.md#full)。
+访问 [http://localhost:8501](http://localhost:8501)，保持“模拟研究”与默认设置，点击“运行分析”。默认构建 Python 版。若需要 R，见 [完整镜像](DEPLOY.md#full)。
 
 也可使用 Python 3.12：
 
