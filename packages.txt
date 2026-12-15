@@ -1,0 +1,8 @@
+r-base-core
+r-bioc-limma
+r-bioc-gsva
+r-bioc-geoquery
+r-bioc-summarizedexperiment
+r-cran-ggrepel
+r-cran-qqman
+r-cran-statmod
