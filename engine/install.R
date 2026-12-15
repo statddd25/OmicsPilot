@@ -1,6 +1,6 @@
 # Rscript install.R [all|check|geo|opls|gsea|immune|ora|expression|model|ms|linkET ...]
 args <- commandArgs(TRUE)
-groups <- list(geo=c("GEOquery","Biobase"),opls="ropls",gsea="fgsea",
+groups <- list(limma="limma",geo=c("GEOquery","Biobase"),opls="ropls",gsea="fgsea",
  immune="GSVA",ora=c("clusterProfiler","enrichplot","org.Hs.eg.db"),
  expression=c("limma","DESeq2","edgeR","sva","AnnotationDbi","affy","oligo"),
  model=c("rms","pROC","glmnet","randomForest","ggplot2","ComplexHeatmap"),
@@ -10,7 +10,7 @@ stopifnot(all(args %in% c(names(groups),"check","all")))
 check <- "check" %in% args
 if(check || "all" %in% args) args <- names(groups)
 want <- unique(unlist(groups[args],use.names=FALSE))
-ok <- function(p) requireNamespace(p,quietly=TRUE)
+ok <- function(p) if(check) nzchar(system.file(package=p)) else requireNamespace(p,quietly=TRUE)
 if(!check){
  options(repos=c(CRAN="https://cloud.r-project.org"), timeout=max(600,getOption("timeout")))
  if(file.access(.libPaths()[1],2)!=0){

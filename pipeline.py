@@ -23,10 +23,16 @@ def normalize(blob, name):
             raise ValueError("GMT 至少需要名称、说明和基因 ID")
         return text.encode()
     reader = csv.reader(
-        io.StringIO(text), delimiter="," if name.lower().endswith(".csv") else "\t", strict=True
+        io.StringIO(text),
+        delimiter="," if name.lower().endswith(".csv") else "\t",
+        strict=True,
     )
     header = next(reader, [])
-    if not header or len(set(header)) != len(header) or any(not x.strip() for x in header):
+    if (
+        not header
+        or len(set(header)) != len(header)
+        or any(not x.strip() for x in header)
+    ):
         raise ValueError("请提供非空且唯一的列名，第一列也要命名")
     out = io.StringIO()
     if any(any(c in v for c in "\t\r\n") for v in header):
@@ -77,7 +83,9 @@ def prepare(root, blobs, opt):
         ):
             raise ValueError("样本表首列 sample_id，group 取 0/1，每组至少 5 人")
         for col in ["sample_id", "subject_id"]:
-            if col in m and (m[col].duplicated().any() or m[col].str.strip().eq("").any()):
+            if col in m and (
+                m[col].duplicated().any() or m[col].str.strip().eq("").any()
+            ):
                 raise ValueError("仅支持独立样本，ID 需唯一且非空")
         if "split" in m and m.split.nunique() > 1:
             raise ValueError("已有数据拆分，请仅上传开发集并移除 split 列")
@@ -99,13 +107,21 @@ def prepare(root, blobs, opt):
             or set(a.columns[1:]) != set(m.sample_id)
         ):
             raise ValueError(k + " 的特征 ID 或样本匹配有误")
-        vals = a.iloc[:, 1:].replace({"": np.nan, "NA": np.nan, "NaN": np.nan}).astype(float)
+        vals = (
+            a.iloc[:, 1:]
+            .replace({"": np.nan, "NA": np.nan, "NaN": np.nan})
+            .astype(float)
+        )
         if np.isinf(vals.to_numpy()).any():
             raise ValueError("不接受无穷值")
         if (
             k == "G"
             and opt["counts"]
-            and (vals.isna().any().any() or (vals < 0).any().any() or (vals % 1 != 0).any().any())
+            and (
+                vals.isna().any().any()
+                or (vals < 0).any().any()
+                or (vals % 1 != 0).any().any()
+            )
         ):
             raise ValueError("计数模式只接受非负整数，无缺失")
         if k == "M" and opt["raw"]:
@@ -119,7 +135,9 @@ def prepare(root, blobs, opt):
             missing=int(vals.isna().sum().sum()),
             meta=meta + ".tsv",
         )
-    (root / "settings.json").write_text(json.dumps(dict(options=opt, summary=summary), indent=2))
+    (root / "settings.json").write_text(
+        json.dumps(dict(options=opt, summary=summary), indent=2)
+    )
     return summary
 
 
@@ -138,7 +156,15 @@ def execute(root, blobs, opt, notify=lambda msg: None):
         plan.write_text(json.dumps(steps, indent=2))
         notify(" · ".join(s["id"] for s in steps))
         p = subprocess.run(
-            [sys.executable, str(RUNNER), "resume", str(plan), "--offline", "--out", str(out)],
+            [
+                sys.executable,
+                str(RUNNER),
+                "resume",
+                str(plan),
+                "--offline",
+                "--out",
+                str(out),
+            ],
             capture_output=True,
             text=True,
             timeout=2400,
@@ -172,17 +198,39 @@ def execute(root, blobs, opt, notify=lambda msg: None):
         [
             task(
                 k,
-                "counts" if k == "G" and iscount else ("baseline" if opt["ml"] else "explore"),
+                "counts"
+                if k == "G" and iscount
+                else ("baseline" if opt["ml"] else "explore"),
                 ["logM.tsv" if k == "M" and opt["raw"] else k + ".tsv", v["meta"]],
             )
             for k, v in summary.items()
         ]
     )
+    continuous = [k for k in summary if k in artifacts and not (iscount and k == "G")]
+    use_limma = opt.get("limma", False)
+    if use_limma:
+        phase(
+            [
+                task(
+                    "limma" + k,
+                    "limma",
+                    [
+                        str((artifacts[k] / "imputed.tsv").relative_to(root)),
+                        summary[k]["meta"],
+                    ],
+                    "r",
+                )
+                for k in continuous
+            ]
+        )
     tables = {}
     for k in summary:
         if k not in artifacts:
             continue
-        d = artifacts[k]
+        source = "limma" + k if use_limma and k in continuous else k
+        if source not in artifacts:
+            continue
+        d = artifacts[source]
         if k == "G" and iscount:
             a = read(d / "counts.tsv").rename(
                 columns={"log2FoldChange": "log2FC", "pvalue": "p", "padj": "FDR"}
@@ -203,12 +251,17 @@ def execute(root, blobs, opt, notify=lambda msg: None):
         e = read(root / "edges.tsv")
         edges = e[e.metabolite_id.isin(m.loc[m.selected, "id"])]
         save(edges, root / "filtered.tsv")
-        save(g.loc[g.selected, ["id"]].rename(columns={"id": "gene_id"}), root / "deg.tsv")
+        save(
+            g.loc[g.selected, ["id"]].rename(columns={"id": "gene_id"}),
+            root / "deg.tsv",
+        )
         phase([task("links", "intersect", ["deg.tsv", "filtered.tsv"])])
         if "links" in artifacts:
             hits = read(artifacts["links"] / "hits.tsv")
             h = hits.merge(g.rename(columns={"id": "gene_id"}), on="gene_id").merge(
-                m.rename(columns={"id": "metabolite_id"}), on="metabolite_id", suffixes=("_G", "_M")
+                m.rename(columns={"id": "metabolite_id"}),
+                on="metabolite_id",
+                suffixes=("_G", "_M"),
             )
             save(h, root / "evidence.tsv")
             bg = set(g.id) & set(edges.gene_id)
@@ -217,23 +270,33 @@ def execute(root, blobs, opt, notify=lambda msg: None):
                     (root / (label + ".txt")).write_text(
                         "\n".join(sorted(values)) + "\n", encoding="utf8"
                     )
-                enrich.append(task("ora", "ora", ["genes.txt", "sets.gmt", "bg.txt"], backend))
+                enrich.append(
+                    task("ora", "ora", ["genes.txt", "sets.gmt", "bg.txt"], backend)
+                )
     if "G" in tables and "sets" in blobs:
         if opt["gsea"]:
-            ranks = read(artifacts["G"] / ("counts.tsv" if iscount else "differential.tsv"))
+            ranks = tables["G"].copy()
             ranks["stat"] = pd.to_numeric(ranks["stat"], errors="coerce")
             save(ranks[[ranks.columns[0], "stat"]].dropna(), root / "rank.tsv")
             enrich.append(task("gsea", "gsea", ["rank.tsv", "sets.gmt"], backend))
         if opt["immune"] and not iscount:
-            enrich.append(task("immune", "immune", ["@G/results/imputed.tsv", "sets.gmt"], backend))
+            enrich.append(
+                task(
+                    "immune", "immune", ["@G/results/imputed.tsv", "sets.gmt"], backend
+                )
+            )
     if opt["opls"] and "M" in tables:
-        enrich.append(task("opls", "opls", ["@M/results/imputed.tsv", summary["M"]["meta"]], "r"))
+        enrich.append(
+            task("opls", "opls", ["@M/results/imputed.tsv", summary["M"]["meta"]], "r")
+        )
     # Resolve references to the current verified outputs before each standalone phase.
     if enrich:
         for s in enrich:
             for i, v in enumerate(s["inputs"]):
                 if v.startswith("@"):
-                    s["inputs"][i] = str((artifacts[v[1]] / "imputed.tsv").relative_to(root))
+                    s["inputs"][i] = str(
+                        (artifacts[v[1]] / "imputed.tsv").relative_to(root)
+                    )
         phase(enrich)
     if "links" in artifacts and opt["ora"] and "sets" in blobs and not len(hits):
         notes.append("交集为空，跳过 ORA。")
@@ -252,7 +315,8 @@ def execute(root, blobs, opt, notify=lambda msg: None):
             (
                 "PyDESeq2 原始计数。"
                 if k == "G" and iscount
-                else "log2 线性模型，按可用批次调整。任一组缺失超过 20% 即过滤，按特征中位数填补。"
+                else ("limma 经验贝叶斯 · " if use_limma else "Python · ")
+                + "log2 线性模型，按可用批次调整。任一组缺失超过 20% 即过滤，按特征中位数填补。"
             )
             + f"有效检验 {len(a)}，入选 {int(a.selected.sum())}。"
         )
@@ -262,17 +326,21 @@ def execute(root, blobs, opt, notify=lambda msg: None):
                 f"逻辑回归嵌套交叉验证，折外 AUC {metrics['auc']:.3f}，Brier {metrics['brier']:.3f}。无外部验证。"
             )
     if "links" in artifacts:
-        report.append(f"证据关系 {len(h)} 条，交集基因 {h.gene_id.nunique()} 个。仅为关联。")
+        report.append(
+            f"证据关系 {len(h)} 条，交集基因 {h.gene_id.nunique()} 个。仅为关联。"
+        )
     for s in tasks:
         key = s["id"]
         if key in artifacts:
-            versions = json.loads((out / (key + ".json")).read_text())["signature"]["versions"]
+            versions = json.loads((out / (key + ".json")).read_text())["signature"][
+                "versions"
+            ]
             report.append(f"- {key} 完成 · {json.dumps(versions)}")
         else:
             report.append("- " + key + " 失败，请查看日志。")
     report.extend(
         [
-            "原始引擎 significant.tsv、单特征 PDF 固定 FDR < 0.05。自选阈值请以 *_screen.tsv 为准。",
+            "启用 limma 时，G/M 目录的 Python 差异表及单特征图仅作对照。原始引擎 significant.tsv、单特征 PDF 固定 FDR < 0.05。自选阈值请以 *_screen.tsv 为准。",
             "ssGSEA 是相对评分，富集不表示激活，OPLS-DA 仅作探索。",
         ]
     )

@@ -26,6 +26,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends r-base r-base-d
     libglpk-dev libgsl-dev libgit2-dev libbz2-dev liblzma-dev libzstd-dev libicu-dev \
     libudunits2-dev libgdal-dev libmagick++-dev cmake make g++ git pkg-config \
     && rm -rf /var/lib/apt/lists/*
-RUN Rscript --vanilla engine/install.R geo opls gsea immune ora
+RUN Rscript --vanilla engine/install.R limma geo opls gsea immune ora
 USER omics
 RUN Rscript --vanilla engine/specialist.R check

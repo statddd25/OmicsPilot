@@ -32,6 +32,7 @@ PY = {
 }
 PY["explore"] = PY["baseline"]
 R = {
+    "limma": "limma",
     "geo": "GEOquery Biobase",
     "opls": "ropls",
     "gsea": "fgsea",
@@ -39,6 +40,7 @@ R = {
     "immune": "GSVA",
 }
 EXPECTED = {
+    "limma": "differential.tsv",
     "baseline": "metrics.json differential.tsv oof.tsv",
     "intersect": "hits.tsv",
     "counts": "counts.tsv",
@@ -78,7 +80,9 @@ def probe(exe, names):
 
 
 def atomic(p, obj):
-    with tempfile.NamedTemporaryFile(dir=p.parent, mode="w", encoding="utf8", delete=False) as f:
+    with tempfile.NamedTemporaryFile(
+        dir=p.parent, mode="w", encoding="utf8", delete=False
+    ) as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
     os.replace(f.name, p)
 
@@ -92,20 +96,27 @@ def digest(p):
 
 
 def files(d):
-    return {str(p.relative_to(d)): digest(p) for p in sorted(d.rglob("*")) if p.is_file()}
+    return {
+        str(p.relative_to(d)): digest(p) for p in sorted(d.rglob("*")) if p.is_file()
+    }
 
 
 def check_r():
     if not shutil.which("Rscript"):
         return {}
     p = subprocess.run(
-        ["Rscript", "--vanilla", HERE / "install.R", "check"], capture_output=True, text=True
+        ["Rscript", "--vanilla", HERE / "install.R", "check"],
+        capture_output=True,
+        text=True,
     )
     if p.returncode:
         print(p.stderr, file=sys.stderr)
         return {}
     lines = p.stdout.strip().splitlines()
-    return {"R": lines[0], **dict(line.split() for line in lines[1:] if len(line.split()) == 2)}
+    return {
+        "R": lines[0],
+        **dict(line.split() for line in lines[1:] if len(line.split()) == 2),
+    }
 
 
 def ensure_python(names):
@@ -115,13 +126,29 @@ def ensure_python(names):
     if missing and not args.offline:
         if not local.exists():
             subprocess.run(
-                [sys.executable, "-m", "venv", "--system-site-packages", root / ".geo-env"],
+                [
+                    sys.executable,
+                    "-m",
+                    "venv",
+                    "--system-site-packages",
+                    root / ".geo-env",
+                ],
                 check=True,
             )
         exe = str(local)
         with (root / "install.log").open("a") as log:
             subprocess.run(
-                [exe, "-m", "pip", "install", "--retries", "1", "--timeout", "30", *missing],
+                [
+                    exe,
+                    "-m",
+                    "pip",
+                    "install",
+                    "--retries",
+                    "1",
+                    "--timeout",
+                    "30",
+                    *missing,
+                ],
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 check=True,
@@ -130,7 +157,10 @@ def ensure_python(names):
     bad = {k: v for k, v in result.items() if v.startswith("ERROR")}
     if bad:
         raise RuntimeError(bad)
-    return exe, {"python": subprocess.check_output([exe, "-V"], text=True).strip(), **result}
+    return exe, {
+        "python": subprocess.check_output([exe, "-V"], text=True).strip(),
+        **result,
+    }
 
 
 def backend(mode, engine):
@@ -143,6 +173,14 @@ def backend(mode, engine):
         def ready():
             return all(r.get(k, "missing") != "missing" for k in keys)
 
+        if engine == "r" and r and mode in ("ora", "gsea") and not ready():
+            return "Rscript", {
+                "R": r["R"],
+                "method": "R phyper + BH"
+                if mode == "ora"
+                else "R weighted GSEA, 1000 permutations + BH",
+                "implementation": digest(HERE / "portable.R"),
+            }
         if r and not ready() and not args.offline:
             with (root / "install.log").open("a") as log:
                 subprocess.run(
@@ -199,9 +237,11 @@ def step(s):
     script = HERE / (
         "specialist.R"
         if exe == "Rscript"
-        else {"explore": "analyze.py", "baseline": "analyze.py", "intersect": "intersect.py"}.get(
-            mode, "fallback.py"
-        )
+        else {
+            "explore": "analyze.py",
+            "baseline": "analyze.py",
+            "intersect": "intersect.py",
+        }.get(mode, "fallback.py")
     )
     sig = dict(
         step=s,
@@ -240,7 +280,9 @@ def step(s):
             with (work / "hits.tsv").open("w") as dst:
                 subprocess.run(cmd, cwd=work, stdout=dst, stderr=log, check=True)
         else:
-            subprocess.run(cmd, cwd=work, stdout=log, stderr=subprocess.STDOUT, check=True)
+            subprocess.run(
+                cmd, cwd=work, stdout=log, stderr=subprocess.STDOUT, check=True
+            )
     dest = work / "results" if mode in ("baseline", "explore") else work
     for item in EXPECTED[mode].split():
         if not (dest / item).stat().st_size:
@@ -263,7 +305,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     root = Path(args.out).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    local = root / ".geo-env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    local = (
+        root / ".geo-env" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    )
     r = check_r()
     if args.action in ("check", "install"):
         names = args.target.split(",") if args.target else list(REQ)
@@ -291,19 +335,27 @@ if __name__ == "__main__":
     if (
         not names
         or len(set(names)) != len(names)
-        or any(not re.fullmatch("[a-zA-Z0-9_-]+", n) or n == "environment" for n in names)
+        or any(
+            not re.fullmatch("[a-zA-Z0-9_-]+", n) or n == "environment" for n in names
+        )
     ):
         parser.error("invalid or duplicate step id")
     protected = {plan}
     for item in steps:
         if item["mode"] != "geo":
             protected.update(
-                (plan.parent / v).resolve() for v in item["inputs"] if not v.startswith("@")
+                (plan.parent / v).resolve()
+                for v in item["inputs"]
+                if not v.startswith("@")
             )
     reserved = {"environment.json", "install.log"}
-    reserved.update(n + suffix for n in names for suffix in (".json", ".last-failure.json"))
+    reserved.update(
+        n + suffix for n in names for suffix in (".json", ".last-failure.json")
+    )
     if protected.intersection((root / f).resolve() for f in reserved):
-        parser.error("output would overwrite plan or input; use a separate --out directory")
+        parser.error(
+            "output would overwrite plan or input; use a separate --out directory"
+        )
     done = {}
     for s in steps:
         name = s["id"]

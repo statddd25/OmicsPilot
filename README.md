@@ -1,12 +1,18 @@
 # OmicsPilot 1.0
 
-[在线演示](https://omicspilot.streamlit.app) · [Live demo](https://omicspilot.streamlit.app)
+[在线分析](https://omicspilot.streamlit.app) · [Open app](https://omicspilot.streamlit.app)
 
 **中文科研工作台 · Streamlit / Python / R / Docker**
 
 [中文安装与发布教程](DEPLOY.md) · [分析方法与输入](METHODS.md) · [License](LICENSE) · [Citation](CITATION.cff)
 
 OmicsPilot 将 GEO 与代谢组联合分析脚本整合为可本地运行的中文网页。支持独立双组研究，使用本地数据与 GMT 基因集。内置完全模拟的 80 人示例。无需 ChatGPT 账号或模型密钥。
+
+## 上传与 R 分析
+
+在联合分析中选择「上传数据」，下载模板并确认授权。每个文件上限 20 MiB。提供 UTF-8 样本表及至少一个矩阵（CSV、TSV 或制表符 TXT）。可另传独立样本表、证据表和 GMT。公开服务器仅适合获准公开处理的脱敏数据。结果包包含输入，下载后请清空会话。
+
+展开「模型、富集与评分选项」，选择 limma 或将富集与评分引擎设为 r。已安装的 R 包显示在设置区。具体方法见报告。
 
 ## 先跑一次
 

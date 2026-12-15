@@ -43,10 +43,34 @@ class PipelineTest(unittest.TestCase):
             self.assertFalse(t["G"].selected.any())
             self.assertIn("links", art)
             self.assertNotIn("ora", art)
-            self.assertEqual(len((art["links"] / "hits.tsv").read_text().splitlines()), 1)
+            self.assertEqual(
+                len((art["links"] / "hits.tsv").read_text().splitlines()), 1
+            )
             _, second, _, _ = execute(root, example(), opt)
             self.assertEqual(art, second)
             (art["links"] / "hits.tsv").unlink()
             _, third, _, _ = execute(root, example(), opt)
             self.assertNotEqual(art["links"], third["links"])
             self.assertEqual(art["G"], third["G"])
+
+
+class RTest(unittest.TestCase):
+    def test_limma_upload(self):
+        import shutil
+        import subprocess
+
+        if not shutil.which("Rscript") or subprocess.call(
+            ["Rscript", "-e", 'quit(status=!requireNamespace("limma",quietly=TRUE))']
+        ):
+            self.skipTest("requires limma")
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            opt = dict(
+                defaults(), demo=False, limma=True, backend="r", ml=False, immune=False
+            )
+            _, art, tables, notes = execute(root, example(), opt)
+            self.assertTrue(
+                {"limmaG", "limmaM", "gsea", "ora", "links"} <= art.keys(), notes
+            )
+            self.assertIn("limma", (root / "report.md").read_text())
+            self.assertGreater(tables["G"].selected.sum(), 0)

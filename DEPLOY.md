@@ -112,7 +112,7 @@ git push -u origin main
 
 4. 确认仓库根目录直接显示 app.py，并确认隐藏目录 .github/workflows、.streamlit 已上传。若不使用命令行，可用 GitHub Desktop 添加本地仓库并发布。仅将 ZIP 上传为附件不会触发源码测试。
 5. 在 Actions 检查 Python 网页、Compose 和 R 语法任务。手动运行工作流可以额外构建 full 并调用 GSVA 测试。大型 R 构建可能受运行器磁盘配额限制。完成验证后在 Releases 创建 v1.0.0。
-6. GitHub 存放源码。提供可运行网页时可在自己的服务器部署，或使用 [Streamlit Community Cloud](https://share.streamlit.io/) 连接该仓库，选择 main、app.py 与 Python 3.12。公开实例务必先在部署设置中配置环境变量 OMICS_DEMO_ONLY=1；使用 Streamlit Secrets 时可设置顶层 `OMICS_DEMO_ONLY = "1"` 并重启。在访问页面前核实无法上传。该方式面向小样本 Python 演示，不会自动运行 Dockerfile 或安装 R。
+6. GitHub 存放源码。提供可运行网页时可在自己的服务器部署，或使用 [Streamlit Community Cloud](https://share.streamlit.io/) 连接该仓库，选择 main、app.py 与 Python 3.12。Community Cloud 通过 packages.txt 安装 R、limma 和 GSVA。Streamlit Secrets 顶层设置 `OMICS_DEMO_ONLY = "0"` 开放上传，设置为 "1" 限制为模拟研究。环境变量设为 1 时始终禁用上传。仅允许已授权、脱敏且适合公共服务器的数据。需要 ropls 的用户请使用 full 镜像。
 
 ### 运行边界
 

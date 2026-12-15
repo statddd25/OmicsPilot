@@ -68,16 +68,40 @@ try:
 except StreamlitSecretNotFoundError:
     pass
 r_available = bool(shutil.which("Rscript"))
+
+
+@st.cache_data(ttl=180)
+def installed_r_packages():
+    try:
+        probe = subprocess.run(
+            ["Rscript", "--vanilla", str(BASE / "engine/install.R"), "check"],
+            timeout=20,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return {
+            a[0]
+            for line in probe.stdout.splitlines()[1:]
+            if len(a := line.split()) == 2 and a[1] != "missing"
+        }
+    except (OSError, subprocess.SubprocessError):
+        return set()
+
+
+packages = installed_r_packages() if r_available else set()
 with st.sidebar:
     st.markdown(
         '<div class="brand">OmicsPilot<small>v1.0</small></div>',
         unsafe_allow_html=True,
     )
-    page = st.radio("工作区", ["联合分析", "公共数据", "环境与帮助"], label_visibility="collapsed")
+    page = st.radio(
+        "工作区", ["联合分析", "公共数据", "环境与帮助"], label_visibility="collapsed"
+    )
     st.divider()
     st.caption("计算环境")
     st.write("Python 与 R" if r_available else "Python")
-    st.caption("演示模式 · 禁止上传" if demo_only else "仅限可信环境 · 研究用途")
+    st.caption("演示模式 · 禁止上传" if demo_only else "研究用途 · 仅限脱敏数据")
     if st.button("清空当前会话", width="stretch"):
         st.session_state.temp.cleanup()
         st.session_state.clear()
@@ -124,7 +148,9 @@ if page == "环境与帮助":
 
 if page == "公共数据":
     st.title("公共数据入口")
-    st.write("按疾病、物种与样本来源检索。先核对分组、平台和处理尺度，再整理成上传模板。")
+    st.write(
+        "按疾病、物种与样本来源检索。先核对分组、平台和处理尺度，再整理成上传模板。"
+    )
     for name, url in [
         ("NCBI GEO", "https://www.ncbi.nlm.nih.gov/gds/"),
         ("MetaboLights", "https://www.ebi.ac.uk/metabolights/"),
@@ -132,7 +158,9 @@ if page == "公共数据":
     ]:
         st.link_button(name, url)
     st.subheader("下载 GEO 系列矩阵")
-    st.caption("仅在本地启用联网下载并安装 R / GEOquery 后可用。各平台分别导出，需自行核定分组。")
+    st.caption(
+        "仅在本地启用联网下载并安装 R / GEOquery 后可用。各平台分别导出，需自行核定分组。"
+    )
     gse = st.text_input("GSE 编号", placeholder="GSE12345").strip().upper()
     if st.button(
         "获取数据",
@@ -163,7 +191,9 @@ if page == "公共数据":
                     if p.returncode or not files:
                         st.error(p.stderr[-700:] or "无可用矩阵")
                     else:
-                        st.download_button("下载矩阵与样本表", zipfiles(files), gse + ".zip")
+                        st.download_button(
+                            "下载矩阵与样本表", zipfiles(files), gse + ".zip"
+                        )
                 except subprocess.TimeoutExpired:
                     st.error("下载超时，请检查网络与文件大小")
     st.stop()
@@ -197,6 +227,12 @@ else:
     st.caption(
         "每个文件最大 20 MiB。仅在可信部署中上传已脱敏的数据。输入将发送到运行本应用的服务器。"
     )
+    st.warning(
+        "请勿上传姓名、病历号、可识别个体或受限数据。下载的项目包包含输入和日志，完成后请清空当前会话。"
+    )
+    st.download_button("下载示例 ZIP", zipfiles(EX.glob("*.*")), "templates.zip")
+    if not st.checkbox("我确认数据已脱敏，并有权在此服务器处理"):
+        st.stop()
     left, right = st.columns(2)
     labels = {
         "samples": "样本表 · 必填",
@@ -241,24 +277,66 @@ opt["fc"] = c3.number_input("最低 |log2FC|", 0.0, 20.0, 0.0, 0.25)
 with st.expander("模型、富集与评分选项", expanded=not opt["demo"]):
     left, right = st.columns(2)
     opt["raw"] = (
-        left.checkbox("代谢物为正值丰度，执行 log2", disabled=opt["demo"] or "M" not in blobs)
+        left.checkbox(
+            "代谢物为正值丰度，执行 log2", disabled=opt["demo"] or "M" not in blobs
+        )
         and not opt["demo"]
     )
     left.caption("未勾选时须提供已标准化的 log2 代谢物数据。")
     opt["ml"] = left.checkbox("逻辑回归与折外预测 · 仅连续矩阵", True)
+    continuous = "M" in blobs or ("G" in blobs and not opt["counts"])
+    opt["limma"] = (
+        left.checkbox(
+            "R · limma 差异分析",
+            disabled="limma" not in packages or not continuous,
+            help="适用于连续 log2 数据。差异筛选、交集和排序使用 limma，原始计数仍用 PyDESeq2。",
+        )
+        and continuous
+        and "limma" in packages
+    )
     opt["backend"] = left.selectbox(
         "富集与评分引擎", ["python", "auto", "r"] if r_available else ["python"]
     )
+    if r_available:
+        left.caption(
+            "已安装的 R 包 · "
+            + (
+                "、".join(
+                    sorted(
+                        packages
+                        & {
+                            "GSVA",
+                            "ropls",
+                            "limma",
+                            "clusterProfiler",
+                            "fgsea",
+                            "GEOquery",
+                        }
+                    )
+                )
+                or "未检出"
+            )
+        )
+    if opt["backend"] == "r":
+        left.caption(
+            "缺少 fgsea 时采用 R 加权 GSEA（1000 次置换），缺少 clusterProfiler 时采用 R 超几何检验。两者均使用 BH 校正。"
+        )
     valid = "sets" in blobs and "G" in blobs
     for k, label, ok in [
         ("gsea", "GSEA 排序富集", valid),
         ("ora", "交集基因过度代表分析", valid and "edges" in blobs and "M" in blobs),
         ("immune", "ssGSEA 相对评分", valid and not opt["counts"]),
     ]:
-        opt[k] = right.checkbox(label, value=bool(ok), disabled=not ok, key=k + str(ok)) and ok
+        opt[k] = (
+            right.checkbox(label, value=bool(ok), disabled=not ok, key=k + str(ok))
+            and ok
+        )
     opt["opls"] = (
-        right.checkbox("OPLS-DA · 需要 R / ropls", disabled=not r_available or "M" not in blobs)
-        and r_available
+        right.checkbox(
+            "OPLS-DA · 需要 R / ropls",
+            disabled="ropls" not in packages or "M" not in blobs,
+        )
+        and "ropls" in packages
         and "M" in blobs
     )
     right.caption("一个 GMT 对应一次运行。上传真实数据时只勾选与该基因集匹配的模块。")
@@ -277,7 +355,9 @@ if run.button("运行分析", type="primary"):
     st.session_state.pop("result", None)
     try:
         with st.status("正在分析，首次运行可能需要几分钟", expanded=True) as status:
-            results = execute(folder, blobs, opt, lambda msg: st.write("正在处理  ·  " + msg))
+            results = execute(
+                folder, blobs, opt, lambda msg: st.write("正在处理  ·  " + msg)
+            )
             st.session_state.result = (key, results)
             incomplete = any("未完成" in n for n in results[3])
             status.update(
@@ -306,7 +386,9 @@ if "result" not in st.session_state or st.session_state.result[0] != key:
                 f'<div class="fig">{desc}　{values.iloc[0]}</div>',
                 unsafe_allow_html=True,
             )
-            area.altair_chart(preview(values.iloc[1:], groups, unit), theme=None, width="stretch")
+            area.altair_chart(
+                preview(values.iloc[1:], groups, unit), theme=None, width="stretch"
+            )
         st.caption(
             "各取矩阵首项展示原始输入。每个点代表一名受试者，箱体为四分位区间，竖线为中位数。"
         )
@@ -323,6 +405,8 @@ if not tables:
     st.stop()
 st.divider()
 st.subheader("研究结果")
+if opt["limma"]:
+    st.caption("连续矩阵差异检验使用 R · limma。项目包中的 Python 差异结果仅供对照。")
 ev = read(folder / "evidence.tsv") if "links" in art else None
 nums = st.columns(3)
 for i, (k, label) in enumerate([("G", "入选基因"), ("M", "入选代谢物")]):
@@ -361,7 +445,9 @@ with tabs[0]:
         if "batch" in meta:
             r.checkbox("校正批次效应", key="pca" + k)
         if not a.empty:
-            st.markdown('<div class="fig"><b>C</b>差异特征热图</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="fig"><b>C</b>差异特征热图</div>', unsafe_allow_html=True
+            )
             z = read(d / "imputed.tsv")
             z = z.set_index(z.columns[0]).loc[
                 a.id.head(15), meta.sort_values("group").sample_id.head(300)
@@ -369,7 +455,9 @@ with tabs[0]:
             st.altair_chart(heatmap(z), theme=None, width="stretch")
             st.caption("按 FDR 排序，展示最多 300 个样本。仅用于探索。")
     else:
-        r.info("原始计数采用 PyDESeq2。完整结果包含未通过独立过滤的条目，见项目包 counts.tsv。")
+        r.info(
+            "原始计数采用 PyDESeq2。完整结果包含未通过独立过滤的条目，见项目包 counts.tsv。"
+        )
     st.dataframe(a, hide_index=True, width="stretch")
     st.download_button(
         "下载当前统计表", a.to_csv(sep="\t", index=False).encode(), k + "_screen.tsv"
@@ -382,9 +470,13 @@ with tabs[1]:
     elif ev.empty:
         st.info("没有命中。请核对 ID 体系和证据覆盖，不建议为获得交集而降低阈值。")
     else:
-        st.caption("该表按差异代谢物与差异基因的已给定关系取交集，不代表个体相关或因果。")
+        st.caption(
+            "该表按差异代谢物与差异基因的已给定关系取交集，不代表个体相关或因果。"
+        )
         st.dataframe(ev, hide_index=True, width="stretch")
-        st.download_button("下载证据表", (folder / "evidence.tsv").read_bytes(), "evidence.tsv")
+        st.download_button(
+            "下载证据表", (folder / "evidence.tsv").read_bytes(), "evidence.tsv"
+        )
 with tabs[2]:
     if not any(k in art for k in ("ora", "gsea", "immune")):
         st.info("请上传匹配的 GMT 并启用相应模块。无交集时自动跳过 ORA。")
@@ -413,7 +505,9 @@ with tabs[3]:
     for k in fitted:
         d = art[k]
         m = json.loads((d / "metrics.json").read_text())
-        st.markdown(f"**{k} · 逻辑回归**　折外 AUC {m['auc']:.3f}　 Brier {m['brier']:.3f}")
+        st.markdown(
+            f"**{k} · 逻辑回归**　折外 AUC {m['auc']:.3f}　 Brier {m['brier']:.3f}"
+        )
         o = read(d / "oof.tsv")
         y = o.group.astype(int)
         score = o.probability.astype(float)
@@ -445,22 +539,35 @@ with tabs[3]:
                 paper((ref + line).properties(height=220)), theme=None, width="stretch"
             )
         st.dataframe(
-            pd.crosstab(y.rename("真实"), (score >= 0.5).astype(int).rename("预测")).reindex(
-                index=[0, 1], columns=[0, 1], fill_value=0
-            )
+            pd.crosstab(
+                y.rename("真实"), (score >= 0.5).astype(int).rename("预测")
+            ).reindex(index=[0, 1], columns=[0, 1], fill_value=0)
         )
         st.caption(
             "外 5 内 3 折，固定阈值 0.5。折内填补与缩放，使用全部输入特征，不校正模型批次。仅内部验证。"
         )
-        phi = read(d / "linear_shap_logit.tsv").iloc[:, 1:].astype(float).abs().mean().nlargest(10)
-        st.bar_chart(phi.rename("平均绝对贡献 · log odds"), horizontal=True, color="#41698b")
+        phi = (
+            read(d / "linear_shap_logit.tsv")
+            .iloc[:, 1:]
+            .astype(float)
+            .abs()
+            .mean()
+            .nlargest(10)
+        )
+        st.bar_chart(
+            phi.rename("平均绝对贡献 · log odds"), horizontal=True, color="#41698b"
+        )
 with tabs[4]:
     st.markdown((folder / "report.md").read_text(encoding="utf8"))
-    st.download_button("下载 Markdown 报告", (folder / "report.md").read_bytes(), "report.md")
+    st.download_button(
+        "下载 Markdown 报告", (folder / "report.md").read_bytes(), "report.md"
+    )
     st.download_button(
         "下载完整项目 ZIP",
         archive(folder, art),
         "OmicsPilot-project.zip",
         type="primary",
     )
-    st.caption("包含原始输入、日志、统计表、图形、运行计划和检查点。仅在受信任的环境中保存或恢复。")
+    st.caption(
+        "包含原始输入、日志、统计表、图形、运行计划和检查点。仅在受信任的环境中保存或恢复。"
+    )
