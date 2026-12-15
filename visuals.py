@@ -36,33 +36,59 @@ def preview(values, meta, title):
     raw = pd.DataFrame({"sample": values.index, "value": values.values.astype(float)})
     raw["group"] = raw["sample"].map(meta).map({"0": "对照", "1": "病例"})
     raw["jitter"] = np.random.default_rng(13).uniform(-0.19, 0.19, len(raw))
-    source = alt.Chart(raw).encode(
-        y=alt.Y(
-            "group:N",
-            title=None,
-            sort=GROUPS,
-            axis=alt.Axis(domain=False, ticks=False, grid=False),
-        ),
-        x=alt.X(
-            "value:Q",
-            title=title,
-            scale=alt.Scale(zero=False),
-            axis=alt.Axis(tickCount=5),
-        ),
-        color=alt.Color("group:N", scale=alt.Scale(domain=GROUPS, range=PALETTE), legend=None),
+    raw["pos"] = raw["group"].map({"对照": 1, "病例": 0})
+    raw["row"] = raw["pos"] + raw["jitter"]
+    stats = []
+    for group, part in raw.groupby("group"):
+        v = part.value
+        q1, med, q3 = v.quantile([0.25, 0.5, 0.75])
+        pad = 1.5 * (q3 - q1)
+        stats.append(
+            dict(
+                group=group,
+                pos=part.pos.iloc[0],
+                lo=v[v >= q1 - pad].min(),
+                q1=q1,
+                med=med,
+                q3=q3,
+                hi=v[v <= q3 + pad].max(),
+            )
+        )
+    scale = alt.Scale(domain=[-0.5, 1.5], nice=False)
+    axis = alt.Axis(
+        values=[0, 1],
+        labelExpr="datum.value === 1 ? '对照' : '病例'",
+        domain=False,
+        grid=False,
+        ticks=False,
     )
-    pts = source.mark_circle(size=26, opacity=0.65).encode(
-        yOffset=alt.YOffset("jitter:Q", scale=alt.Scale(domain=[-0.5, 0.5])),
-        tooltip=["sample", "group", alt.Tooltip("value:Q", format=".3f")],
+    color = alt.Color("group:N", scale=alt.Scale(domain=GROUPS, range=PALETTE), legend=None)
+    line = alt.Chart(pd.DataFrame(stats)).encode(
+        y=alt.Y("pos:Q", scale=scale, axis=axis, title=None), color=color
     )
-    boxes = source.mark_boxplot(
-        size=23,
-        outliers=False,
-        box={"fillOpacity": 0.10, "strokeWidth": 1.2},
-        median={"color": "#17273a", "strokeWidth": 2},
-        ticks=True,
+    axis_x = alt.Axis(tickCount=5)
+
+    def xx(col):
+        return alt.X(col + ":Q", title=title, scale=alt.Scale(zero=False), axis=axis_x)
+
+    whiskers = line.mark_rule(strokeWidth=1.15).encode(x=xx("lo"), x2="hi:Q")
+    caps = [
+        line.mark_tick(orient="vertical", size=12, thickness=1.2).encode(x=xx(k))
+        for k in ["lo", "hi"]
+    ]
+    box = line.mark_bar(size=24, fillOpacity=0.16).encode(x=xx("q1"), x2="q3:Q")
+    median = line.mark_tick(orient="vertical", size=24, thickness=2, opacity=1).encode(x=xx("med"))
+    pts = (
+        alt.Chart(raw)
+        .mark_circle(size=25, opacity=0.72)
+        .encode(
+            x=xx("value"),
+            y=alt.Y("row:Q", scale=scale, axis=axis, title=None),
+            color=color,
+            tooltip=["sample", "group", alt.Tooltip("value:Q", format=".3f")],
+        )
     )
-    return paper((boxes + pts).properties(height=132))
+    return paper(alt.layer(whiskers, *caps, box, median, pts).properties(height=160))
 
 
 def volcano(a, fdr=0.05, fc=0):
